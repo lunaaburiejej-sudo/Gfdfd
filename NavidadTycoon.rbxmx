@@ -1,0 +1,1597 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+<Item class="Folder" referent="RBX0"><Properties><string name="Name">NavidadTycoon</string></Properties>
+<Item class="ModuleScript" referent="RBX1"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Config.lua (ModuleScript dentro de ReplicatedStorage, nombre exacto: Config)
+-- Todo el contenido del juego está aquí: precios, armas, ropa, mejoras, elfos, cofres, calendario y productos de Robux.
+
+local Config = {}
+
+-- ===== General =====
+Config.TEST_ALL_DAYS_UNLOCKED = false -- true = el calendario se desbloquea entero (para probar)
+Config.DATASTORE_NAME = "NavidadTycoon_v2" -- cambia el nombre para reiniciar los datos guardados
+Config.AUTOSAVE_SECONDS = 60
+Config.PLOT_COUNT = 8
+Config.STARTING_COINS = 100
+Config.BASE_INCOME = 1            -- monedas por segundo sin nada comprado
+Config.KILL_REWARD = 150          -- monedas por eliminar a otro jugador con un arma
+Config.REBIRTH_BONUS = 0.5        -- +50% de ingresos por cada renacimiento
+Config.REBIRTH_BASE_COST = 20000  -- coste del primer renacimiento (sube en cada uno)
+
+-- ===== Mejoras del tycoon (se compran en orden) =====
+Config.Upgrades = {
+	{ name = "Taller de regalos",   cost = 50,    income = 2 },
+	{ name = "Trineo de renos",     cost = 250,   income = 8 },
+	{ name = "Fábrica de juguetes", cost = 1000,  income = 30 },
+	{ name = "Pista de patinaje",   cost = 5000,  income = 120 },
+	{ name = "Polo Norte",          cost = 15000, income = 400 },
+	{ name = "Chimenea mágica",     cost = 40000, income = 1000 },
+}
+
+-- ===== Elfos ayudantes (se compran varias veces, cada uno cuesta más) =====
+Config.HELPER = {
+	name = "Elfo ayudante",
+	baseCost = 300,  -- coste del primer elfo
+	growth = 1.3,    -- cada elfo nuevo cuesta un 30% más
+	income = 3,      -- monedas/s que da cada elfo
+	maxCount = 40,
+}
+
+-- ===== Cofres de regalo (aparecen en tu plot; tócalos para ganar monedas) =====
+Config.BOX = {
+	spawnSeconds = 15, -- cada cuántos segundos aparece un cofre nuevo
+	maxPerPlot = 3,
+	baseReward = 100,  -- se multiplica por (renacimientos + 1)
+}
+
+-- ===== Armas navideñas =====
+-- price: coste en monedas (nil = solo se consigue con Robux o calendario)
+Config.Weapons = {
+	{ id = "caramelo", name = "Bastón de caramelo", damage = 15, range = 7,  cooldown = 0.6, price = 200,
+	  color = Color3.fromRGB(255, 70, 90) },
+	{ id = "nieve",    name = "Lanzanieves",        damage = 25, range = 14, cooldown = 0.8, price = 1500,
+	  color = Color3.fromRGB(180, 230, 255) },
+	{ id = "muerdago", name = "Espada de muérdago", damage = 40, range = 8,  cooldown = 0.5, price = 8000,
+	  color = Color3.fromRGB(80, 200, 110) },
+	{ id = "regalo",   name = "Bazuca de regalos",  damage = 80, range = 25, cooldown = 1.5, price = nil,
+	  color = Color3.fromRGB(255, 200, 40) },
+}
+
+-- ===== Ropa / trajes navideños =====
+-- shirt / pants: ID de tu camiseta o pantalón (ej. "rbxassetid://123456"). "" = no cambia la ropa.
+-- colors: colores del cuerpo. hatColor: color del gorro.
+-- price: monedas (nil = solo Robux)
+Config.Outfits = {
+	{ id = "duende", name = "Duende ayudante", price = 1200, shirt = "", pants = "",
+	  colors = {
+		Torso = Color3.fromRGB(40, 150, 60), Arms = Color3.fromRGB(40, 150, 60),
+		Legs = Color3.fromRGB(30, 110, 45), Head = Color3.fromRGB(245, 205, 170),
+	  },
+	  hatColor = Color3.fromRGB(230, 40, 40) },
+	{ id = "papanoel", name = "Traje de Papá Noel", price = 3000, shirt = "", pants = "",
+	  colors = {
+		Torso = Color3.fromRGB(190, 25, 25), Arms = Color3.fromRGB(190, 25, 25),
+		Legs = Color3.fromRGB(30, 30, 30), Head = Color3.fromRGB(245, 205, 170),
+	  },
+	  hatColor = Color3.fromRGB(190, 25, 25) },
+	{ id = "nevado", name = "Muñeco de nieve", price = 6000, shirt = "", pants = "",
+	  colors = {
+		Torso = Color3.fromRGB(245, 245, 255), Arms = Color3.fromRGB(245, 245, 255),
+		Legs = Color3.fromRGB(230, 230, 240), Head = Color3.fromRGB(245, 245, 255),
+	  },
+	  hatColor = Color3.fromRGB(40, 40, 50) },
+	{ id = "reno", name = "Reno Rudolph", price = nil, shirt = "", pants = "",
+	  colors = {
+		Torso = Color3.fromRGB(150, 100, 60), Arms = Color3.fromRGB(150, 100, 60),
+		Legs = Color3.fromRGB(120, 80, 50), Head = Color3.fromRGB(150, 100, 60),
+	  },
+	  hatColor = Color3.fromRGB(255, 40, 40) },
+}
+
+-- ===== Tienda con Robux (Productos para desarrolladores) =====
+-- productId: ID del producto en el Creator Dashboard (0 = sin configurar)
+-- robux: precio de referencia (el precio real se fija en el Creator Dashboard)
+-- reward: lo que recibe el jugador
+Config.Products = {
+	{ key = "monedas_pequeno", name = "Saco de monedas",     robux = 49,  productId = 0,
+	  reward = { type = "coins", amount = 5000 } },
+	{ key = "monedas_medio",   name = "Cofre de monedas",    robux = 199, productId = 0,
+	  reward = { type = "coins", amount = 30000 } },
+	{ key = "monedas_grande",  name = "Tesoro de Papá Noel", robux = 799, productId = 0,
+	  reward = { type = "coins", amount = 150000 } },
+	{ key = "arma_regalo",     name = "Bazuca de regalos",   robux = 149, productId = 0,
+	  reward = { type = "weapon", id = "regalo" } },
+	{ key = "traje_reno",      name = "Traje Reno Rudolph",  robux = 99,  productId = 0,
+	  reward = { type = "outfit", id = "reno" } },
+}
+
+-- ===== Calendario de Adviento (25 días, todos con regalo gratis) =====
+Config.Calendar = {}
+do
+	local weaponIds = { "caramelo", "nieve", "muerdago" }
+	local outfitIds = { "duende", "papanoel", "nevado" }
+	for day = 1, 25 do
+		local reward
+		if day % 5 == 0 then
+			reward = { type = "outfit", id = outfitIds[(math.floor(day / 5) - 1) % #outfitIds + 1] }
+		elseif day % 7 == 0 then
+			reward = { type = "weapon", id = weaponIds[(math.floor(day / 7) - 1) % #weaponIds + 1] }
+		else
+			reward = { type = "coins", amount = 500 * day }
+		end
+		Config.Calendar[day] = reward
+	end
+end
+
+-- ===== Utilidades compartidas =====
+function Config.describeReward(reward)
+	if reward.type == "coins" then
+		return "🪙 " .. tostring(reward.amount)
+	elseif reward.type == "weapon" then
+		for _, w in ipairs(Config.Weapons) do
+			if w.id == reward.id then return "🔫 " .. w.name end
+		end
+	elseif reward.type == "outfit" then
+		for _, o in ipairs(Config.Outfits) do
+			if o.id == reward.id then return "🎅 " .. o.name end
+		end
+	end
+	return "Regalo"
+end
+
+return Config
+]]></ProtectedString></Properties></Item>
+<Item class="Script" referent="RBX2"><Properties><string name="Name">MainServer</string><ProtectedString name="Source"><![CDATA[-- MainServer.server.lua (Script dentro de ServerScriptService, nombre exacto: MainServer)
+-- Servidor: datos, plots de tycoon, economía, elfos, cofres, armas, ropa, calendario y compras con Robux.
+
+local Players = game:GetService("Players")
+local DataStoreService = game:GetService("DataStoreService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local store = DataStoreService:GetDataStore(Config.DATASTORE_NAME)
+
+-- Tablas de búsqueda rápida
+local weaponById, outfitById, productById = {}, {}, {}
+for _, w in ipairs(Config.Weapons) do
+	weaponById[w.id] = w
+end
+for _, o in ipairs(Config.Outfits) do
+	outfitById[o.id] = o
+end
+for _, p in ipairs(Config.Products) do
+	if p.productId ~= 0 then
+		productById[p.productId] = p
+	end
+end
+
+-- ===== Remotes =====
+local remotes = Instance.new("Folder")
+remotes.Name = "Remotes"
+remotes.Parent = ReplicatedStorage
+
+local function newRemote(className, name)
+	local r = Instance.new(className)
+	r.Name = name
+	r.Parent = remotes
+	return r
+end
+
+local GetState = newRemote("RemoteFunction", "GetState")
+local BuyItem = newRemote("RemoteFunction", "BuyItem")
+local Equip = newRemote("RemoteFunction", "Equip")
+local ClaimGift = newRemote("RemoteFunction", "ClaimGift")
+local StateUpdated = newRemote("RemoteEvent", "StateUpdated")
+local Notify = newRemote("RemoteEvent", "Notify")
+local Attack = newRemote("RemoteEvent", "Attack")
+
+-- ===== Sesiones y datos =====
+local sessions = {} -- [userId] = { player, userId, data, loaded, plot }
+
+local function newData()
+	return {
+		coins = Config.STARTING_COINS,
+		upgrades = 0,
+		helpers = 0,
+		rebirths = 0,
+		weapons = {},
+		outfits = {},
+		equippedOutfit = nil,
+		claimed = {},
+		receipts = {},
+	}
+end
+
+local function copyTable(t)
+	local out = {}
+	for k, v in pairs(t) do
+		if type(v) == "table" then
+			out[k] = copyTable(v)
+		else
+			out[k] = v
+		end
+	end
+	return out
+end
+
+local function loadData(userId)
+	local lastErr
+	for attempt = 1, 3 do
+		local ok, result = pcall(function()
+			return store:GetAsync("u_" .. userId)
+		end)
+		if ok then
+			local data = newData()
+			if type(result) == "table" then
+				for k, v in pairs(result) do
+					data[k] = v
+				end
+			end
+			return data
+		end
+		lastErr = result
+		task.wait(attempt)
+	end
+	warn("[Tycoon] No se pudieron cargar los datos de " .. userId .. ": " .. tostring(lastErr))
+	return nil
+end
+
+local function saveData(session)
+	if not session.loaded then
+		return false
+	end
+	local ok, err = pcall(function()
+		store:SetAsync("u_" .. session.userId, session.data)
+	end)
+	if not ok then
+		warn("[Tycoon] Error guardando datos: " .. tostring(err))
+	end
+	return ok
+end
+
+-- ===== Leaderstats =====
+local function createLeaderstats(player)
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	ls.Parent = player
+
+	local coins = Instance.new("IntValue")
+	coins.Name = "Monedas"
+	coins.Parent = ls
+
+	local rebirths = Instance.new("IntValue")
+	rebirths.Name = "Renacimientos"
+	rebirths.Parent = ls
+end
+
+local function updateLeaderstats(session)
+	local ls = session.player:FindFirstChild("leaderstats")
+	if ls then
+		ls.Monedas.Value = math.floor(session.data.coins)
+		ls.Renacimientos.Value = session.data.rebirths
+	end
+end
+
+local function addCoins(player, amount)
+	local s = sessions[player.UserId]
+	if s and s.loaded then
+		s.data.coins += amount
+		updateLeaderstats(s)
+	end
+end
+
+-- ===== Economía =====
+local function multiplier(data)
+	return 1 + data.rebirths * Config.REBIRTH_BONUS
+end
+
+local function incomePerSecond(data)
+	local base = Config.BASE_INCOME + data.helpers * Config.HELPER.income
+	for i = 1, math.min(data.upgrades, #Config.Upgrades) do
+		base += Config.Upgrades[i].income
+	end
+	return base * multiplier(data)
+end
+
+local function rebirthCost(data)
+	return Config.REBIRTH_BASE_COST * (data.rebirths + 1)
+end
+
+local function helperCost(data)
+	return math.floor(Config.HELPER.baseCost * Config.HELPER.growth ^ data.helpers)
+end
+
+local function boxReward(data)
+	return Config.BOX.baseReward * (data.rebirths + 1)
+end
+
+local function snapshot(session)
+	local d = session.data
+	return {
+		coins = math.floor(d.coins),
+		upgrades = d.upgrades,
+		helpers = d.helpers,
+		helperCost = helperCost(d),
+		rebirths = d.rebirths,
+		income = math.floor(incomePerSecond(d) * 10) / 10,
+		weapons = d.weapons,
+		outfits = d.outfits,
+		equipped = d.equippedOutfit,
+		claimed = d.claimed,
+	}
+end
+
+local function pushState(session)
+	StateUpdated:FireClient(session.player, snapshot(session))
+end
+
+local function notifyPlayer(player, text)
+	Notify:FireClient(player, text)
+end
+
+-- ===== Armas =====
+local lastUse = {}
+
+local function hasTool(player, name)
+	local bp = player:FindFirstChildOfClass("Backpack")
+	if bp and bp:FindFirstChild(name) then
+		return true
+	end
+	if player.Character and player.Character:FindFirstChild(name) then
+		return true
+	end
+	return false
+end
+
+local function createWeaponTool(w)
+	local tool = Instance.new("Tool")
+	tool.Name = w.name
+	tool.RequiresHandle = true
+	tool.CanBeDropped = false
+	tool.ToolTip = "Daño: " .. w.damage
+	tool:SetAttribute("WeaponId", w.id) -- el cliente lo usa para pedir el ataque
+
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.6, 0.6, 3)
+	handle.Color = w.color
+	handle.Material = Enum.Material.Neon
+	handle.CanCollide = false
+	handle.Massless = true
+	handle.Parent = tool
+
+	return tool
+end
+
+local function giveWeapon(player, weaponId)
+	local w = weaponById[weaponId]
+	local bp = player:FindFirstChildOfClass("Backpack")
+	if not w or not bp or hasTool(player, w.name) then
+		return
+	end
+	createWeaponTool(w).Parent = bp
+end
+
+local function giveAllWeapons(session)
+	for id in pairs(session.data.weapons) do
+		giveWeapon(session.player, id)
+	end
+end
+
+-- Ataque: el cliente pide atacar, el servidor valida arma, cooldown y alcance
+Attack.OnServerEvent:Connect(function(player, weaponId)
+	if type(weaponId) ~= "string" then return end
+	local s = sessions[player.UserId]
+	local w = weaponById[weaponId]
+	if not s or not s.loaded or not w or not s.data.weapons[weaponId] then return end
+
+	local character = player.Character
+	local tool = character and character:FindFirstChild(w.name)
+	if not tool or not tool:IsA("Tool") or tool:GetAttribute("WeaponId") ~= weaponId then return end
+
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+
+	local now = os.clock()
+	local key = player.UserId .. ":" .. weaponId
+	if lastUse[key] and now - lastUse[key] < w.cooldown * 0.8 then return end
+	lastUse[key] = now
+
+	local forward = root.CFrame.LookVector
+	for _, other in ipairs(Players:GetPlayers()) do
+		local targetChar = other.Character
+		if other ~= player and targetChar then
+			local hum = targetChar:FindFirstChildOfClass("Humanoid")
+			local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
+			if hum and targetRoot and hum.Health > 0 then
+				local offset = targetRoot.Position - root.Position
+				local dist = offset.Magnitude
+				if dist > 0 and dist <= w.range and forward:Dot(offset.Unit) > 0.4 then
+					hum:TakeDamage(w.damage)
+					if hum.Health <= 0 then
+						addCoins(player, Config.KILL_REWARD)
+						notifyPlayer(player, "💀 ¡Eliminaste a " .. other.Name .. "! +" .. Config.KILL_REWARD .. " 🪙")
+					end
+				end
+			end
+		end
+	end
+end)
+
+-- ===== Recompensas (calendario, Robux, compras) =====
+local function grantReward(session, reward)
+	local data = session.data
+	if reward.type == "coins" then
+		data.coins += reward.amount
+	elseif reward.type == "weapon" then
+		data.weapons[reward.id] = true
+		giveWeapon(session.player, reward.id)
+	elseif reward.type == "outfit" then
+		data.outfits[reward.id] = true
+	end
+end
+
+-- ===== Ropa =====
+local function applyOutfit(session)
+	local character = session.player.Character
+	if not character then return end
+
+	-- Quitar el gorro anterior
+	for _, obj in ipairs(character:GetChildren()) do
+		if obj:GetAttribute("XmasHat") then
+			obj:Destroy()
+		end
+	end
+
+	local outfit = session.data.equippedOutfit and outfitById[session.data.equippedOutfit]
+	if not outfit then return end
+
+	local shirt = character:FindFirstChildOfClass("Shirt")
+	if not shirt then
+		shirt = Instance.new("Shirt")
+		shirt.Parent = character
+	end
+	if outfit.shirt ~= "" then
+		shirt.ShirtTemplate = outfit.shirt
+	end
+
+	local pants = character:FindFirstChildOfClass("Pants")
+	if not pants then
+		pants = Instance.new("Pants")
+		pants.Parent = character
+	end
+	if outfit.pants ~= "" then
+		pants.PantsTemplate = outfit.pants
+	end
+
+	local bc = character:FindFirstChildOfClass("BodyColors")
+	if not bc then
+		bc = Instance.new("BodyColors")
+		bc.Parent = character
+	end
+	bc.TorsoColor3 = outfit.colors.Torso
+	bc.LeftArmColor3 = outfit.colors.Arms
+	bc.RightArmColor3 = outfit.colors.Arms
+	bc.LeftLegColor3 = outfit.colors.Legs
+	bc.RightLegColor3 = outfit.colors.Legs
+	bc.HeadColor3 = outfit.colors.Head
+
+	local head = character:FindFirstChild("Head")
+	if head and outfit.hatColor then
+		local hat = Instance.new("Part")
+		hat.Name = "GorroNavidad"
+		hat.Size = Vector3.new(1.4, 0.9, 1.4)
+		hat.Color = outfit.hatColor
+		hat.Material = Enum.Material.SmoothPlastic
+		hat.CanCollide = false
+		hat.Massless = true
+		hat.CFrame = head.CFrame * CFrame.new(0, 0.9, 0)
+		hat:SetAttribute("XmasHat", true)
+		hat.Parent = character
+
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = head
+		weld.Part1 = hat
+		weld.Parent = hat
+	end
+end
+
+-- ===== Plots de tycoon =====
+local PLOT_SIZE = 40
+local PLOT_GAP = 20
+local tycoonFolder = Instance.new("Folder")
+tycoonFolder.Name = "Tycoon"
+tycoonFolder.Parent = Workspace
+
+local plots = {}
+
+local function makePart(props, parent)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	for k, v in pairs(props) do
+		p[k] = v
+	end
+	p.Parent = parent
+	return p
+end
+
+local function makeBillboard(adornPart, yOffset)
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.new(0, 220, 0, 70)
+	bb.StudsOffset = Vector3.new(0, yOffset, 0)
+	bb.AlwaysOnTop = true
+	bb.Parent = adornPart
+
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.TextScaled = true
+	text.Font = Enum.Font.GothamBold
+	text.TextColor3 = Color3.new(1, 1, 1)
+	text.TextStrokeTransparency = 0
+	text.Text = ""
+	text.Parent = bb
+
+	return bb, text
+end
+
+local function refreshPlot(session)
+	local plot = session.plot
+	if not plot then return end
+	local data = session.data
+
+	plot.ownerLabel.Text = "🎄 " .. session.player.Name
+
+	-- Mejoras: solo la siguiente está activa
+	local nextIndex = data.upgrades + 1
+	for i, b in ipairs(plot.upgrades) do
+		local owned = i <= data.upgrades
+		local active = i == nextIndex
+		b.part.Transparency = owned and 1 or 0
+		b.prompt.Enabled = active
+		b.billboard.Enabled = active
+		if active then
+			local cfg = Config.Upgrades[i]
+			b.text.Text = cfg.name .. "\n🪙 " .. cfg.cost .. "  (+" .. cfg.income .. "/s)"
+		end
+	end
+
+	-- Elfos
+	local helperMax = data.helpers >= Config.HELPER.maxCount
+	plot.helper.part.Transparency = 0
+	plot.helper.prompt.Enabled = not helperMax
+	plot.helper.billboard.Enabled = true
+	if helperMax then
+		plot.helper.text.Text = "🧝 Máximo: " .. data.helpers
+	else
+		plot.helper.text.Text = "🧝 " .. Config.HELPER.name .. " (" .. data.helpers .. ")\n🪙 "
+			.. helperCost(data) .. "  (+" .. Config.HELPER.income .. "/s)"
+	end
+
+	-- Renacimiento
+	local rebirthReady = data.upgrades >= #Config.Upgrades
+	plot.rebirth.part.Transparency = rebirthReady and 0 or 0.7
+	plot.rebirth.prompt.Enabled = rebirthReady
+	plot.rebirth.billboard.Enabled = rebirthReady
+	if rebirthReady then
+		plot.rebirth.text.Text = "🌟 Renacer\n🪙 " .. rebirthCost(data)
+	end
+end
+
+local function buyUpgrade(session, index)
+	local data = session.data
+	local cfg = Config.Upgrades[index]
+	if not cfg or index ~= data.upgrades + 1 then return end
+	if data.coins < cfg.cost then
+		notifyPlayer(session.player, "Te faltan monedas para: " .. cfg.name)
+		return
+	end
+
+	data.coins -= cfg.cost
+	data.upgrades += 1
+	refreshPlot(session)
+	updateLeaderstats(session)
+	pushState(session)
+	notifyPlayer(session.player, "✅ Mejora comprada: " .. cfg.name)
+end
+
+local function buyHelper(session)
+	local data = session.data
+	if data.helpers >= Config.HELPER.maxCount then
+		notifyPlayer(session.player, "Ya tienes el máximo de elfos")
+		return
+	end
+	local cost = helperCost(data)
+	if data.coins < cost then
+		notifyPlayer(session.player, "Necesitas " .. cost .. " 🪙 para otro elfo")
+		return
+	end
+
+	data.coins -= cost
+	data.helpers += 1
+	refreshPlot(session)
+	updateLeaderstats(session)
+	pushState(session)
+	notifyPlayer(session.player, "🧝 ¡Elfo contratado! Ahora tienes " .. data.helpers)
+end
+
+local function doRebirth(session)
+	local data = session.data
+	if data.upgrades < #Config.Upgrades then
+		notifyPlayer(session.player, "Compra todas las mejoras antes de renacer")
+		return
+	end
+	local cost = rebirthCost(data)
+	if data.coins < cost then
+		notifyPlayer(session.player, "Necesitas " .. cost .. " 🪙 para renacer")
+		return
+	end
+
+	-- Se reinicia el progreso del tycoon; se conservan armas, trajes y calendario
+	data.coins = Config.STARTING_COINS
+	data.upgrades = 0
+	data.helpers = 0
+	data.rebirths += 1
+	refreshPlot(session)
+	updateLeaderstats(session)
+	pushState(session)
+	notifyPlayer(session.player, "🌟 ¡Renacimiento " .. data.rebirths .. "! Ingresos x" .. multiplier(data))
+end
+
+local function clearBoxes(plot)
+	for _, c in ipairs(plot.model:GetChildren()) do
+		if c.Name == "CofreRegalo" then
+			c:Destroy()
+		end
+	end
+end
+
+local function releasePlot(plot)
+	plot.model:SetAttribute("OwnerId", 0)
+	plot.ownerLabel.Text = "Libre"
+	for _, b in ipairs(plot.upgrades) do
+		b.part.Transparency = 0
+		b.prompt.Enabled = false
+		b.billboard.Enabled = false
+	end
+	plot.helper.prompt.Enabled = false
+	plot.helper.billboard.Enabled = false
+	plot.rebirth.prompt.Enabled = false
+	plot.rebirth.billboard.Enabled = false
+	clearBoxes(plot)
+end
+
+local function spawnBox(plot)
+	local offset = Vector3.new(math.random(-14, 14), 2, math.random(-14, -2))
+	local box = makePart({
+		Name = "CofreRegalo",
+		Size = Vector3.new(3, 3, 3),
+		Position = plot.origin + offset,
+		Color = Color3.fromRGB(220, 40, 40),
+		Material = Enum.Material.SmoothPlastic,
+		CanCollide = false,
+	}, plot.model)
+
+	local _, text = makeBillboard(box, 3)
+	text.Text = "🎁"
+
+	box.Touched:Connect(function(hit)
+		if box:GetAttribute("Taken") then return end
+		local character = hit:FindFirstAncestorOfClass("Model")
+		local player = character and Players:GetPlayerFromCharacter(character)
+		if not player then return end
+		local s = sessions[player.UserId]
+		if not s or not s.loaded or s.plot ~= plot then return end
+
+		box:SetAttribute("Taken", true)
+		local reward = boxReward(s.data)
+		s.data.coins += reward
+		updateLeaderstats(s)
+		notifyPlayer(player, "🎁 Cofre recogido: +" .. reward .. " 🪙")
+		box:Destroy()
+	end)
+end
+
+local function buildPlot(index)
+	local col = (index - 1) % 4
+	local row = math.floor((index - 1) / 4)
+	local origin = Vector3.new(col * (PLOT_SIZE + PLOT_GAP), 0, row * (PLOT_SIZE + PLOT_GAP) + 150)
+
+	local model = Instance.new("Model")
+	model.Name = "Plot" .. index
+	model:SetAttribute("OwnerId", 0)
+	model.Parent = tycoonFolder
+
+	local base = makePart({
+		Name = "Base",
+		Size = Vector3.new(PLOT_SIZE, 1, PLOT_SIZE),
+		Position = origin + Vector3.new(0, 0.5, 0),
+		Color = Color3.fromRGB(235, 245, 255),
+		Material = Enum.Material.SmoothPlastic,
+	}, model)
+
+	local ownerBB, ownerText = makeBillboard(base, 8)
+	ownerBB.Size = UDim2.new(0, 260, 0, 50)
+
+	local plot = {
+		index = index,
+		origin = origin,
+		model = model,
+		spawnCF = CFrame.new(origin + Vector3.new(0, 4, -14)),
+		ownerLabel = ownerText,
+		upgrades = {},
+		helper = nil,
+		rebirth = nil,
+	}
+
+	-- Botones de mejora (en orden)
+	for i, cfg in ipairs(Config.Upgrades) do
+		local part = makePart({
+			Name = "Upgrade" .. i,
+			Size = Vector3.new(4, 1, 4),
+			Position = origin + Vector3.new(-17.5 + (i - 1) * 5.5, 1, 10),
+			Color = Color3.fromRGB(255, 90, 90),
+			Material = Enum.Material.Neon,
+			CanCollide = false,
+		}, model)
+
+		local bb, text = makeBillboard(part, 3)
+
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText = "Comprar"
+		prompt.ObjectText = cfg.name
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = 10
+		prompt.Parent = part
+
+		plot.upgrades[i] = { part = part, billboard = bb, text = text, prompt = prompt }
+
+		prompt.Triggered:Connect(function(player)
+			local s = sessions[player.UserId]
+			if s and s.loaded and s.plot == plot then
+				buyUpgrade(s, i)
+			end
+		end)
+	end
+
+	-- Botón de elfos
+	local hPart = makePart({
+		Name = "Elfos",
+		Size = Vector3.new(4, 1, 4),
+		Position = origin + Vector3.new(15.5, 1, 10),
+		Color = Color3.fromRGB(80, 200, 120),
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+	}, model)
+	local hbb, htext = makeBillboard(hPart, 3)
+	local hPrompt = Instance.new("ProximityPrompt")
+	hPrompt.ActionText = "Contratar"
+	hPrompt.ObjectText = Config.HELPER.name
+	hPrompt.MaxActivationDistance = 10
+	hPrompt.Parent = hPart
+	hPrompt.Triggered:Connect(function(player)
+		local s = sessions[player.UserId]
+		if s and s.loaded and s.plot == plot then
+			buyHelper(s)
+		end
+	end)
+	plot.helper = { part = hPart, billboard = hbb, text = htext, prompt = hPrompt }
+
+	-- Botón de renacimiento
+	local rPart = makePart({
+		Name = "Renacer",
+		Size = Vector3.new(6, 1, 6),
+		Position = origin + Vector3.new(0, 1, -2),
+		Color = Color3.fromRGB(255, 200, 40),
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+	}, model)
+	local rbb, rtext = makeBillboard(rPart, 3)
+	local rPrompt = Instance.new("ProximityPrompt")
+	rPrompt.ActionText = "Renacer"
+	rPrompt.ObjectText = "Renacimiento navideño"
+	rPrompt.MaxActivationDistance = 10
+	rPrompt.Parent = rPart
+	rPrompt.Triggered:Connect(function(player)
+		local s = sessions[player.UserId]
+		if s and s.loaded and s.plot == plot then
+			doRebirth(s)
+		end
+	end)
+	plot.rebirth = { part = rPart, billboard = rbb, text = rtext, prompt = rPrompt }
+
+	releasePlot(plot)
+	return plot
+end
+
+for i = 1, Config.PLOT_COUNT do
+	plots[i] = buildPlot(i)
+end
+
+local function claimPlot(player)
+	for _, plot in ipairs(plots) do
+		if plot.model:GetAttribute("OwnerId") == 0 then
+			plot.model:SetAttribute("OwnerId", player.UserId)
+			return plot
+		end
+	end
+	return nil
+end
+
+-- ===== Personaje =====
+local function onCharacterAdded(session, character)
+	character:WaitForChild("HumanoidRootPart", 10)
+	character:WaitForChild("Head", 10)
+	session.player:WaitForChild("Backpack", 10)
+	if not session.player.Parent then return end
+
+	if session.plot then
+		character:PivotTo(session.plot.spawnCF)
+	end
+	giveAllWeapons(session)
+	applyOutfit(session)
+end
+
+-- ===== Jugadores =====
+local function onPlayerAdded(player)
+	createLeaderstats(player)
+
+	local data = loadData(player.UserId)
+	if not data then
+		player:Kick("No se pudieron cargar tus datos. Vuelve a intentarlo.")
+		return
+	end
+
+	local session = {
+		player = player,
+		userId = player.UserId,
+		data = data,
+		loaded = true,
+		plot = nil,
+	}
+	sessions[player.UserId] = session
+
+	local plot = claimPlot(player)
+	if not plot then
+		player:Kick("El servidor está lleno de tycoons. Vuelve a intentarlo.")
+		return
+	end
+	session.plot = plot
+	refreshPlot(session)
+	updateLeaderstats(session)
+	pushState(session)
+
+	player.CharacterAdded:Connect(function(character)
+		onCharacterAdded(session, character)
+	end)
+	if player.Character then
+		task.spawn(onCharacterAdded, session, player.Character)
+	end
+end
+
+local function onPlayerRemoving(player)
+	local session = sessions[player.UserId]
+	if not session then return end
+
+	saveData(session)
+	if session.plot then
+		releasePlot(session.plot)
+	end
+	sessions[player.UserId] = nil
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+Players.PlayerRemoving:Connect(onPlayerRemoving)
+for _, player in ipairs(Players:GetPlayers()) do
+	task.spawn(onPlayerAdded, player)
+end
+
+-- ===== Remotes del cliente =====
+GetState.OnServerInvoke = function(player)
+	local s = sessions[player.UserId]
+	if s and s.loaded then
+		return snapshot(s)
+	end
+	return nil
+end
+
+BuyItem.OnServerInvoke = function(player, kind, id)
+	local s = sessions[player.UserId]
+	if not s or not s.loaded then return false, "Datos no cargados" end
+	local data = s.data
+
+	if kind == "weapon" then
+		local w = weaponById[id]
+		if not w or not w.price then return false, "Esta arma no se vende con monedas" end
+		if data.weapons[id] then return false, "Ya la tienes" end
+		if data.coins < w.price then return false, "No tienes suficientes monedas" end
+		data.coins -= w.price
+		data.weapons[id] = true
+		giveWeapon(player, id)
+		updateLeaderstats(s)
+		pushState(s)
+		return true, "¡Compraste " .. w.name .. "!"
+
+	elseif kind == "outfit" then
+		local o = outfitById[id]
+		if not o or not o.price then return false, "Este traje no se vende con monedas" end
+		if data.outfits[id] then return false, "Ya lo tienes" end
+		if data.coins < o.price then return false, "No tienes suficientes monedas" end
+		data.coins -= o.price
+		data.outfits[id] = true
+		updateLeaderstats(s)
+		pushState(s)
+		return true, "¡Compraste " .. o.name .. "!"
+	end
+
+	return false, "Tipo de compra no válido"
+end
+
+Equip.OnServerInvoke = function(player, id)
+	local s = sessions[player.UserId]
+	if not s or not s.loaded then return false, "Datos no cargados" end
+
+	if id == nil then
+		if not s.data.equippedOutfit then
+			return true, "Ya llevas la ropa normal"
+		end
+		s.data.equippedOutfit = nil
+		pushState(s)
+		player:LoadCharacter() -- recarga el avatar normal (y te devuelve al plot)
+		return true, "Ropa normal"
+	end
+
+	if not s.data.outfits[id] then return false, "No tienes ese traje" end
+	s.data.equippedOutfit = id
+	applyOutfit(s)
+	pushState(s)
+	return true, "Traje equipado"
+end
+
+local function isDayUnlocked(day)
+	if Config.TEST_ALL_DAYS_UNLOCKED then return true end
+	local now = os.date("!*t")
+	return now.month == 12 and now.day >= day
+end
+
+ClaimGift.OnServerInvoke = function(player, day)
+	local s = sessions[player.UserId]
+	if not s or not s.loaded then return false, "Datos no cargados" end
+
+	day = tonumber(day)
+	local reward = day and Config.Calendar[day]
+	if not reward then return false, "Día no válido" end
+	if not isDayUnlocked(day) then return false, "Todavía no ha llegado ese día" end
+
+	local now = os.date("!*t")
+	local key = now.year .. "-" .. day
+	if s.data.claimed[key] then return false, "Ya reclamaste este regalo" end
+
+	s.data.claimed[key] = true
+	grantReward(s, reward)
+	updateLeaderstats(s)
+	pushState(s)
+	return true, "¡Recibiste " .. Config.describeReward(reward) .. "!"
+end
+
+-- ===== Compras con Robux =====
+MarketplaceService.ProcessReceipt = function(receipt)
+	local s = sessions[receipt.PlayerId]
+	if not s or not s.loaded then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+
+	-- Evita dar dos veces el mismo cobro
+	if s.data.receipts[receipt.PurchaseId] then
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+
+	local product = productById[receipt.ProductId]
+	if not product then
+		warn("[Tycoon] Producto desconocido: " .. tostring(receipt.ProductId))
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+
+	local backup = copyTable(s.data)
+	grantReward(s, product.reward)
+	s.data.receipts[receipt.PurchaseId] = true
+
+	-- Solo confirmamos la compra si los datos se guardan bien
+	if not saveData(s) then
+		s.data = backup
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+
+	updateLeaderstats(s)
+	pushState(s)
+	notifyPlayer(s.player, "🎁 ¡Compraste " .. product.name .. "!")
+	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+
+-- ===== Bucles del servidor =====
+-- Ingresos: cada segundo
+task.spawn(function()
+	while true do
+		task.wait(1)
+		for _, s in pairs(sessions) do
+			if s.loaded and s.plot then
+				s.data.coins += incomePerSecond(s.data)
+				updateLeaderstats(s)
+			end
+		end
+	end
+end)
+
+-- Cofres de regalo en plots con dueño
+task.spawn(function()
+	while true do
+		task.wait(Config.BOX.spawnSeconds)
+		for _, plot in ipairs(plots) do
+			if plot.model:GetAttribute("OwnerId") ~= 0 then
+				local count = 0
+				for _, c in ipairs(plot.model:GetChildren()) do
+					if c.Name == "CofreRegalo" then
+						count += 1
+					end
+				end
+				if count < Config.BOX.maxPerPlot then
+					spawnBox(plot)
+				end
+			end
+		end
+	end
+end)
+
+-- Autoguardado
+task.spawn(function()
+	while true do
+		task.wait(Config.AUTOSAVE_SECONDS)
+		for _, s in pairs(sessions) do
+			saveData(s)
+		end
+	end
+end)
+
+-- Guardar todo al cerrar el servidor
+game:BindToClose(function()
+	for _, s in pairs(sessions) do
+		saveData(s)
+	end
+end)
+]]></ProtectedString></Properties></Item>
+<Item class="LocalScript" referent="RBX3"><Properties><string name="Name">ClientUI</string><ProtectedString name="Source"><![CDATA[-- ClientUI.client.lua (LocalScript dentro de StarterPlayer > StarterPlayerScripts, nombre exacto: ClientUI)
+-- Interfaz completa por código: HUD, Tienda (armas, ropa, Robux), Calendario de Adviento y uso de armas.
+
+local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local GetState = Remotes:WaitForChild("GetState")
+local BuyItem = Remotes:WaitForChild("BuyItem")
+local Equip = Remotes:WaitForChild("Equip")
+local ClaimGift = Remotes:WaitForChild("ClaimGift")
+local StateUpdated = Remotes:WaitForChild("StateUpdated")
+local Notify = Remotes:WaitForChild("Notify")
+local Attack = Remotes:WaitForChild("Attack")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local state = nil -- último estado enviado por el servidor
+
+local COLORS = {
+	bg = Color3.fromRGB(28, 30, 42),
+	panel = Color3.fromRGB(40, 44, 60),
+	green = Color3.fromRGB(40, 150, 80),
+	red = Color3.fromRGB(190, 45, 45),
+	gold = Color3.fromRGB(255, 205, 80),
+	gray = Color3.fromRGB(80, 84, 100),
+	blue = Color3.fromRGB(50, 110, 200),
+	white = Color3.new(1, 1, 1),
+}
+
+-- ===== Helpers de interfaz =====
+local function create(className, props, parent)
+	local obj = Instance.new(className)
+	for k, v in pairs(props) do
+		obj[k] = v
+	end
+	if parent then
+		obj.Parent = parent
+	end
+	return obj
+end
+
+local function round(obj, radius)
+	create("UICorner", { CornerRadius = UDim.new(0, radius or 10) }, obj)
+end
+
+local function label(props, parent)
+	local base = {
+		BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBold,
+		TextColor3 = COLORS.white,
+		TextScaled = true,
+	}
+	for k, v in pairs(props) do
+		base[k] = v
+	end
+	return create("TextLabel", base, parent)
+end
+
+local function button(text, color, props, parent)
+	local base = {
+		BackgroundColor3 = color,
+		Font = Enum.Font.GothamBold,
+		TextColor3 = COLORS.white,
+		TextScaled = true,
+		Text = text,
+		AutoButtonColor = true,
+	}
+	for k, v in pairs(props) do
+		base[k] = v
+	end
+	local b = create("TextButton", base, parent)
+	round(b, 8)
+	return b
+end
+
+local function todayUTC()
+	local t = os.date("!*t")
+	return t.year, t.month, t.day
+end
+
+local function myCoins()
+	local ls = player:FindFirstChild("leaderstats")
+	local c = ls and ls:FindFirstChild("Monedas")
+	return c and c.Value or 0
+end
+
+-- ===== Pantalla principal =====
+local gui = create("ScreenGui", { Name = "NavidadTycoonUI", ResetOnSpawn = false }, playerGui)
+
+local hud = create("Frame", {
+	Size = UDim2.new(0, 300, 0, 80),
+	Position = UDim2.new(0, 12, 0, 12),
+	BackgroundColor3 = COLORS.bg,
+	BackgroundTransparency = 0.1,
+}, gui)
+round(hud, 12)
+
+local coinsLabel = label({
+	Size = UDim2.new(1, -16, 0.55, 0),
+	Position = UDim2.new(0, 10, 0, 4),
+	Text = "🪙 0",
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextColor3 = COLORS.gold,
+}, hud)
+
+local incomeLabel = label({
+	Size = UDim2.new(1, -16, 0.35, 0),
+	Position = UDim2.new(0, 10, 0.6, 0),
+	Text = "Cargando...",
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextColor3 = Color3.fromRGB(180, 255, 200),
+}, hud)
+
+local shopBtn = button("🛒 Tienda", COLORS.green, {
+	Size = UDim2.new(0, 140, 0, 50),
+	Position = UDim2.new(1, -152, 0, 12),
+}, gui)
+
+local calBtn = button("📅 Calendario", COLORS.red, {
+	Size = UDim2.new(0, 140, 0, 50),
+	Position = UDim2.new(1, -152, 0, 70),
+}, gui)
+
+-- Mensajes flotantes
+local toast = label({
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 16),
+	Size = UDim2.new(0.6, 0, 0, 44),
+	BackgroundColor3 = COLORS.bg,
+	BackgroundTransparency = 0.1,
+	Visible = false,
+	ZIndex = 20,
+	Text = "",
+}, gui)
+round(toast, 10)
+
+local toastId = 0
+local function showToast(text)
+	toastId += 1
+	local myId = toastId
+	toast.Text = tostring(text)
+	toast.Visible = true
+	task.delay(3, function()
+		if toastId == myId then
+			toast.Visible = false
+		end
+	end)
+end
+
+Notify.OnClientEvent:Connect(showToast)
+
+-- Ventanas
+local function makeWindow(title)
+	local win = create("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(0.8, 0.8),
+		BackgroundColor3 = COLORS.bg,
+		Visible = false,
+		ZIndex = 5,
+	}, gui)
+	round(win, 14)
+	create("UISizeConstraint", { MaxSize = Vector2.new(760, 560), MinSize = Vector2.new(320, 320) }, win)
+
+	label({
+		Size = UDim2.new(1, -70, 0, 46),
+		Position = UDim2.new(0, 14, 0, 6),
+		Text = title,
+		TextColor3 = COLORS.gold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
+	}, win)
+
+	local close = button("✖", COLORS.red, {
+		Size = UDim2.new(0, 44, 0, 44),
+		Position = UDim2.new(1, -54, 0, 6),
+		ZIndex = 6,
+	}, win)
+	close.MouseButton1Click:Connect(function()
+		win.Visible = false
+	end)
+
+	local content = create("Frame", {
+		Size = UDim2.new(1, -28, 1, -64),
+		Position = UDim2.new(0, 14, 0, 56),
+		BackgroundTransparency = 1,
+		ZIndex = 5,
+	}, win)
+
+	return win, content
+end
+
+-- ===== Tienda =====
+local shopWin, shopContent = makeWindow("🛒 Tienda Navideña")
+
+local tabs = create("Frame", {
+	Size = UDim2.new(1, 0, 0, 40),
+	BackgroundTransparency = 1,
+}, shopContent)
+create("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal,
+	Padding = UDim.new(0, 8),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+}, tabs)
+
+local list = create("ScrollingFrame", {
+	Size = UDim2.new(1, 0, 1, -48),
+	Position = UDim2.new(0, 0, 0, 48),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	ScrollBarThickness = 6,
+}, shopContent)
+create("UIListLayout", {
+	Padding = UDim.new(0, 8),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+}, list)
+
+local currentTab = "weapons"
+local tabNames = {
+	{ key = "weapons", text = "🔫 Armas" },
+	{ key = "outfits", text = "🎅 Ropa" },
+	{ key = "robux", text = "R$ Monedas" },
+}
+local tabButtons = {}
+local refreshShop -- se define más abajo
+
+for i, t in ipairs(tabNames) do
+	local b = button(t.text, COLORS.gray, {
+		Size = UDim2.new(0.33, -6, 1, 0),
+		LayoutOrder = i,
+	}, tabs)
+	tabButtons[t.key] = b
+	b.MouseButton1Click:Connect(function()
+		currentTab = t.key
+		refreshShop()
+	end)
+end
+
+local function clearList()
+	for _, child in ipairs(list:GetChildren()) do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+end
+
+local function row(titleText, descText, priceText, color, onClick, order)
+	local r = create("Frame", {
+		Size = UDim2.new(1, -10, 0, 64),
+		BackgroundColor3 = COLORS.panel,
+		LayoutOrder = order,
+	}, list)
+	round(r, 10)
+
+	label({
+		Size = UDim2.new(0.6, 0, 0.55, 0),
+		Position = UDim2.new(0, 12, 0, 4),
+		Text = titleText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, r)
+
+	label({
+		Size = UDim2.new(0.6, 0, 0.35, 0),
+		Position = UDim2.new(0, 12, 0.6, 0),
+		Text = descText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = Color3.fromRGB(190, 190, 200),
+		Font = Enum.Font.Gotham,
+	}, r)
+
+	local b = button(priceText, color, {
+		Size = UDim2.new(0.3, 0, 0.6, 0),
+		Position = UDim2.new(0.68, 0, 0.2, 0),
+	}, r)
+	b.MouseButton1Click:Connect(onClick)
+	return b
+end
+
+refreshShop = function()
+	for key, b in pairs(tabButtons) do
+		b.BackgroundColor3 = (key == currentTab) and COLORS.green or COLORS.gray
+	end
+	clearList()
+	if not state then return end
+
+	if currentTab == "weapons" then
+		for i, w in ipairs(Config.Weapons) do
+			local owned = state.weapons[w.id] == true
+			local priceText, color
+			if owned then
+				priceText, color = "✔ Tuya", COLORS.gray
+			elseif w.price then
+				priceText, color = "🪙 " .. w.price, COLORS.blue
+			else
+				priceText, color = "Solo R$", COLORS.gray
+			end
+			local desc = "Daño " .. w.damage .. " · Alcance " .. w.range
+			row(w.name, desc, priceText, color, function()
+				if owned then return end
+				if not w.price then
+					showToast("Esta arma se consigue con Robux (pestaña R$)")
+					return
+				end
+				local _, msg = BuyItem:InvokeServer("weapon", w.id)
+				showToast(msg)
+			end, i)
+		end
+
+	elseif currentTab == "outfits" then
+		for i, o in ipairs(Config.Outfits) do
+			local owned = state.outfits[o.id] == true
+			local equipped = state.equipped == o.id
+			local priceText, color
+			if equipped then
+				priceText, color = "Quitar", COLORS.red
+			elseif owned then
+				priceText, color = "Equipar", COLORS.green
+			elseif o.price then
+				priceText, color = "🪙 " .. o.price, COLORS.blue
+			else
+				priceText, color = "Solo R$", COLORS.gray
+			end
+			row(o.name, "Traje navideño", priceText, color, function()
+				if equipped then
+					local _, msg = Equip:InvokeServer(nil)
+					showToast(msg)
+				elseif owned then
+					local _, msg = Equip:InvokeServer(o.id)
+					showToast(msg)
+				elseif o.price then
+					local _, msg = BuyItem:InvokeServer("outfit", o.id)
+					showToast(msg)
+				else
+					showToast("Este traje se consigue con Robux (pestaña R$)")
+				end
+			end, i)
+		end
+
+	elseif currentTab == "robux" then
+		for i, p in ipairs(Config.Products) do
+			local priceText = (p.productId == 0) and "No disponible" or ("R$ " .. p.robux)
+			row(p.name, Config.describeReward(p.reward), priceText, COLORS.green, function()
+				if p.productId == 0 then
+					showToast("Este producto todavía no está disponible")
+					return
+				end
+				MarketplaceService:PromptProductPurchase(player, p.productId)
+			end, i)
+		end
+	end
+end
+
+-- ===== Calendario de Adviento =====
+local calWin, calContent = makeWindow("📅 Calendario de Adviento")
+
+local calList = create("ScrollingFrame", {
+	Size = UDim2.new(1, 0, 1, 0),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	ScrollBarThickness = 6,
+}, calContent)
+create("UIGridLayout", {
+	CellSize = UDim2.new(0.19, 0, 0, 90),
+	CellPadding = UDim2.new(0.0125, 0, 0, 8),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+}, calList)
+
+local function isUnlocked(day)
+	if Config.TEST_ALL_DAYS_UNLOCKED then return true end
+	local _, month, today = todayUTC()
+	return month == 12 and today >= day
+end
+
+local function refreshCalendar()
+	for _, child in ipairs(calList:GetChildren()) do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	if not state then return end
+
+	local year = todayUTC()
+	for day = 1, 25 do
+		local reward = Config.Calendar[day]
+		local key = year .. "-" .. day
+		local claimed = state.claimed[key] == true
+		local unlocked = isUnlocked(day)
+
+		local color
+		if claimed then
+			color = COLORS.gray
+		elseif unlocked then
+			color = COLORS.green
+		else
+			color = Color3.fromRGB(60, 60, 70)
+		end
+
+		local card = button("", color, { LayoutOrder = day }, calList)
+
+		label({
+			Size = UDim2.new(1, -8, 0.3, 0),
+			Position = UDim2.new(0, 4, 0, 4),
+			Text = "Día " .. day,
+		}, card)
+
+		label({
+			Size = UDim2.new(1, -8, 0.4, 0),
+			Position = UDim2.new(0, 4, 0.32, 0),
+			Text = Config.describeReward(reward),
+			Font = Enum.Font.Gotham,
+		}, card)
+
+		local statusText
+		if claimed then
+			statusText = "✔ Recibido"
+		elseif unlocked then
+			statusText = "¡Reclamar!"
+		else
+			statusText = "🔒"
+		end
+		label({
+			Size = UDim2.new(1, -8, 0.2, 0),
+			Position = UDim2.new(0, 4, 0.76, 0),
+			Text = statusText,
+			TextColor3 = COLORS.gold,
+		}, card)
+
+		card.MouseButton1Click:Connect(function()
+			if claimed then return end
+			if not unlocked then
+				showToast("Todavía no es el día " .. day)
+				return
+			end
+			local _, msg = ClaimGift:InvokeServer(day)
+			showToast(msg)
+		end)
+	end
+end
+
+-- ===== Botones principales =====
+shopBtn.MouseButton1Click:Connect(function()
+	shopWin.Visible = not shopWin.Visible
+	calWin.Visible = false
+	refreshShop()
+end)
+
+calBtn.MouseButton1Click:Connect(function()
+	calWin.Visible = not calWin.Visible
+	shopWin.Visible = false
+	refreshCalendar()
+end)
+
+-- ===== Armas: al activar una herramienta, pedimos el ataque al servidor =====
+local hookedTools = {}
+
+local function hookTool(tool)
+	if not tool:IsA("Tool") or hookedTools[tool] then return end
+	local weaponId = tool:GetAttribute("WeaponId")
+	if not weaponId then return end
+	hookedTools[tool] = true
+	tool.Activated:Connect(function()
+		Attack:FireServer(weaponId)
+	end)
+end
+
+local function watchContainer(container)
+	for _, child in ipairs(container:GetChildren()) do
+		hookTool(child)
+	end
+	container.ChildAdded:Connect(hookTool)
+end
+
+local function onCharacter(character)
+	watchContainer(character)
+	local backpack = player:WaitForChild("Backpack", 10)
+	if backpack then
+		watchContainer(backpack)
+	end
+end
+
+if player.Character then
+	task.spawn(onCharacter, player.Character)
+end
+player.CharacterAdded:Connect(onCharacter)
+
+-- ===== HUD y estado del servidor =====
+local function updateHud()
+	coinsLabel.Text = "🪙 " .. tostring(myCoins())
+	if state then
+		incomeLabel.Text = "+" .. state.income .. "/s · 🧝 " .. state.helpers
+			.. " · 🌟 x" .. (1 + state.rebirths * Config.REBIRTH_BONUS)
+	end
+end
+
+local function setState(newState)
+	state = newState
+	updateHud()
+	if shopWin.Visible then refreshShop() end
+	if calWin.Visible then refreshCalendar() end
+end
+
+StateUpdated.OnClientEvent:Connect(setState)
+
+-- Pedimos el estado inicial (reintentando hasta que el servidor cargue los datos)
+task.spawn(function()
+	while not state do
+		local ok, s = pcall(function()
+			return GetState:InvokeServer()
+		end)
+		if ok and s then
+			setState(s)
+			break
+		end
+		task.wait(1)
+	end
+end)
+
+-- Refresco del HUD (monedas en vivo)
+task.spawn(function()
+	while true do
+		updateHud()
+		task.wait(0.5)
+	end
+end)
+]]></ProtectedString></Properties></Item>
+</Item></roblox>
